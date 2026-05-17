@@ -1,0 +1,11 @@
+[
+  {
+    "id": "883846e41461bf91",
+    "username": "admin",
+    "role": "admin",
+    "passwordHash": "0fbecd5e20d5977dc825af7d25d9ea24:4b8bb1e5e30af4ef32362218b063f509fca6fa97abdc93ce511dd1ccad42e42fc4f4bc83ade6fd58a27ff14e84ef1cb79c607238b502ed83b51295c3c746670a",
+    "createdAt": "2026-05-17T03:27:13.443Z",
+    "updatedAt": "2026-05-17T03:27:13.446Z",
+    "invitedBy": "system"
+  }
+]
