@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { io, Socket } from "socket.io-client";
 import { useRouter } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -77,9 +78,9 @@ function gameToMap(x: number, y: number) {
 
 export default function DashboardPage(): React.JSX.Element {
   const router = useRouter();
-  const [token, setTokenState] = useState<string | null>(null);
+  const [token] = useState<string | null>(() => getToken());
   const [me, setMe] = useState<AuthUser | null>(null);
-  const [socket, setSocket] = useState<Socket | null>(null);
+  const socketRef = useRef<Socket | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [servers, setServers] = useState<{ serverId: string; projectName: string; playerCount: number }[]>([]);
   const [selectedServerId, setSelectedServerId] = useState("all");
@@ -117,13 +118,10 @@ export default function DashboardPage(): React.JSX.Element {
   });
 
   useEffect(() => {
-    const t = getToken();
-    if (!t) {
+    if (!token) {
       router.replace("/login");
-      return;
     }
-    setTokenState(t);
-  }, [router]);
+  }, [router, token]);
 
   useEffect(() => {
     if (!token) return;
@@ -139,6 +137,7 @@ export default function DashboardPage(): React.JSX.Element {
       });
 
     const s = io(BACKEND_URL, { auth: { role: "admin", secret: token }, transports: ["websocket"] });
+    socketRef.current = s;
     s.on("players_update", (payload: PlayersPayload) => {
       setPlayers(Array.isArray(payload?.players) ? payload.players : []);
       setServers(Array.isArray(payload?.servers) ? payload.servers : []);
@@ -160,9 +159,9 @@ export default function DashboardPage(): React.JSX.Element {
       clearToken();
       router.replace("/login");
     });
-    setSocket(s);
     return () => {
       s.disconnect();
+      if (socketRef.current === s) socketRef.current = null;
     };
   }, [token, router]);
 
@@ -212,7 +211,7 @@ export default function DashboardPage(): React.JSX.Element {
         l.level.toLowerCase().includes(q)
       );
     });
-  }, [logs, consoleLevel, consoleSource, consoleQuery]);
+  }, [logs, consoleLevel, consoleSource, consoleQuery, selectedServerId]);
 
   async function loadUsers() {
     if (!token) return;
@@ -221,10 +220,6 @@ export default function DashboardPage(): React.JSX.Element {
     const data = await res.json();
     setUsers(data.users || []);
   }
-
-  useEffect(() => {
-    if (view === "admin" && me?.role === "admin") loadUsers();
-  }, [view, me?.role]);
 
   async function createUser(e: React.FormEvent) {
     e.preventDefault();
@@ -254,6 +249,7 @@ export default function DashboardPage(): React.JSX.Element {
   }
 
   function startStream(serverId: string, playerId: number | string) {
+    const socket = socketRef.current;
     if (!socket) return;
     const target = { serverId: String(serverId || "default"), playerId: String(playerId) };
     setActiveStream(target);
@@ -261,6 +257,7 @@ export default function DashboardPage(): React.JSX.Element {
   }
 
   function stopStream() {
+    const socket = socketRef.current;
     if (!socket || !activeStream) return;
     socket.emit("stop_stream", activeStream);
     setActiveStream(null);
@@ -268,8 +265,15 @@ export default function DashboardPage(): React.JSX.Element {
 
   function logout() {
     clearToken();
-    socket?.disconnect();
+    socketRef.current?.disconnect();
     router.replace("/login");
+  }
+
+  async function changeView(nextView: View) {
+    setView(nextView);
+    if (nextView === "admin" && me?.role === "admin") {
+      await loadUsers();
+    }
   }
 
   useEffect(() => {
@@ -303,7 +307,7 @@ export default function DashboardPage(): React.JSX.Element {
       <AppSidebar
         me={me}
         view={view}
-        onChangeView={setView}
+        onChangeView={changeView}
         onLogout={logout}
         servers={servers}
         selectedServerId={selectedServerId}
@@ -681,7 +685,7 @@ export default function DashboardPage(): React.JSX.Element {
             </div>
           )}
         </div>
-        {view === "watch" && activeStream && (
+              {view === "watch" && activeStream && (
           <div
             className="fixed z-40 w-[calc(100vw-1rem)] md:w-[420px] max-w-[420px] rounded-xl border bg-card shadow-2xl p-3 space-y-3"
             style={{
@@ -702,7 +706,7 @@ export default function DashboardPage(): React.JSX.Element {
             </div>
             <div className="aspect-video w-full overflow-hidden rounded-lg border bg-black">
               {streamImageUrl ? (
-                <img src={streamImageUrl} alt="Live player frame" className="h-full w-full object-contain" />
+                <Image src={streamImageUrl} alt="Live player frame" className="h-full w-full object-contain" width={640} height={360} unoptimized />
               ) : (
                 <div className="flex h-full items-center justify-center text-xs text-zinc-400">No frame</div>
               )}
